@@ -31,6 +31,9 @@ jobs:
       - name: Install deps
         run: pip install pillow && sudo apt-get install -y ffmpeg
 
+      - name: Prepare dirs
+        run: mkdir -p reels
+
       - name: Write script (Gemini)
         if: inputs.script == ''
         env:
@@ -40,7 +43,7 @@ jobs:
       - name: Use provided script
         if: inputs.script != ''
         run: |
-          mkdir -p reels
+          python -c "import os; os.makedirs('reels', exist_ok=True)"
           printf '%s\n' "${{ inputs.script }}" > reels/script.txt
 
       - name: Render poster

@@ -54,6 +54,7 @@ Output ONLY the script text, no commentary."""
     elif idx == -1:
         # fallback: take last non-empty lines
         text = "\n".join(text.strip().splitlines()[-14:])
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(text + "\n")
     print(text)
