@@ -30,7 +30,7 @@ Output ONLY the script text, no commentary."""
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={KEY}"
     body = {"contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.9, "maxOutputTokens": 800}}
+            "generationConfig": {"temperature": 0.9, "maxOutputTokens": 3000}}
     import time
     r = None
     for attempt in range(4):
