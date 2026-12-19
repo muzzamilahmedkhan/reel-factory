@@ -1,0 +1,3 @@
+reels/*.png
+reels/test_*
+__pycache__/

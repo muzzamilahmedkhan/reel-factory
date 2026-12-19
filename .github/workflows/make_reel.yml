@@ -1,0 +1,69 @@
+name: make-reel
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Reel topic (e.g. 'why freelancers should raise rates')"
+        required: true
+        type: string
+      script:
+        description: "OR paste a ready script (overrides topic)"
+        required: false
+        type: string
+      music:
+        description: "Music track"
+        required: false
+        default: "deliberate"
+        type: choice
+        options: [deliberate, deep_haze]
+
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: pip install pillow && sudo apt-get install -y ffmpeg
+
+      - name: Write script (Gemini)
+        if: inputs.script == ''
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python write_script.py "${{ inputs.topic }}" reels/script.txt
+
+      - name: Use provided script
+        if: inputs.script != ''
+        run: |
+          mkdir -p reels
+          printf '%s\n' "${{ inputs.script }}" > reels/script.txt
+
+      - name: Render poster
+        run: python render_poster.py reels/script.txt reels/poster.png
+
+      - name: Render video
+        env:
+          MUSIC: ${{ inputs.music }}
+        run: |
+          if [ "$MUSIC" = "deep_haze" ]; then M=music_deep_haze.mp3; else M=music_deliberate.mp3; fi
+          python make_video.py reels/poster.png "reels/reel-$(date +%Y%m%d-%H%M%S).mp4" "$M" 20
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel
+          path: reels/*.mp4
+          retention-days: 30
+
+      - name: Commit reel to repo
+        run: |
+          git config user.name "reel-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add reels/*.mp4 reels/script.txt
+          git diff --cached --quiet || git commit -m "reel $(date -u +%FT%TZ)"
+          git push
