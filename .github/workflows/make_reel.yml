@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       topic:
-        description: "Reel topic (e.g. 'why freelancers should raise rates')"
-        required: true
+        description: "Reel topic - leave empty or type 'auto' for random"
+        required: false
+        default: "auto"
         type: string
       script:
         description: "OR paste a ready script (overrides topic)"
@@ -37,11 +38,19 @@ jobs:
       - name: Prepare dirs
         run: mkdir -p reels
 
+      - name: Pick topic (auto)
+        if: inputs.topic == '' || inputs.topic == 'auto'
+        run: python pick_topic.py
+
       - name: Write script (Gemini)
         if: inputs.script == ''
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python write_script.py "${{ inputs.topic }}" reels/script.txt
+        run: |
+          TOPIC="${{ inputs.topic }}"
+          if [ "$TOPIC" = "auto" ] || [ -z "$TOPIC" ]; then TOPIC=$(cat reels/topic.txt); fi
+          echo "TOPIC: $TOPIC"
+          python write_script.py "$TOPIC" reels/script.txt
 
       - name: Use provided script
         if: inputs.script != ''
@@ -70,6 +79,6 @@ jobs:
         run: |
           git config user.name "reel-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add reels/*.mp4 reels/script.txt
+          git add reels/*.mp4 reels/script.txt reels/topic.txt topics_used.json
           git diff --cached --quiet || git commit -m "reel $(date -u +%FT%TZ)"
           git push
