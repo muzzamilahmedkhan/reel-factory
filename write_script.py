@@ -58,7 +58,37 @@ Output ONLY the script text, no commentary."""
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(text + "\n")
     print(text)
+    write_caption(topic, text, os.path.join(os.path.dirname(out_path), "caption.json"))
     return text
+
+def gemini(prompt):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={KEY}"
+    body = {"contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 1500}}
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    r = json.load(urllib.request.urlopen(req, timeout=150))
+    parts = r["candidates"][0]["content"]["parts"]
+    return "".join(p.get("text", "") for p in parts if "text" in p).strip()
+
+def write_caption(topic, script_text, out_path):
+    prompt = f"""Write social media post copy for this Instagram reel.
+Topic: {topic}
+Script:
+{script_text[:1500]}
+
+Output ONLY valid JSON, no markdown, in this exact shape:
+{{"title": "short catchy title under 60 chars", "description": "2-3 sentence caption, ends with CTA: 'Free website audit at muzzamilahmedkhan.site'", "hashtags": "20 relevant hashtags separated by spaces, each starting with #"}}"""
+    try:
+        raw = gemini(prompt).replace("```", "")
+        start, end = raw.find("{"), raw.rfind("}")
+        cap = json.loads(raw[start:end + 1])
+    except Exception as e:
+        print(f"caption gen failed: {e}", file=sys.stderr)
+        cap = {"title": topic, "description": "", "hashtags": "#webdev #wordpress #freelance"}
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(cap, f, ensure_ascii=False, indent=2)
+    print("caption:", cap.get("title"))
 
 if __name__ == "__main__":
     write_script(sys.argv[1], sys.argv[2])

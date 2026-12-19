@@ -36,7 +36,9 @@ jobs:
         run: pip install pillow && sudo apt-get install -y ffmpeg
 
       - name: Prepare dirs
-        run: mkdir -p reels
+        run: |
+          mkdir -p reels
+          echo "TS=$(date +%Y%m%d-%H%M%S)" >> $GITHUB_ENV
 
       - name: Pick topic (auto)
         if: inputs.topic == '' || inputs.topic == 'auto'
@@ -59,14 +61,16 @@ jobs:
           printf '%s\n' "${{ inputs.script }}" > reels/script.txt
 
       - name: Render poster
-        run: python render_poster.py reels/script.txt reels/poster.png
+        run: |
+          python render_poster.py reels/script.txt reels/poster.png
+          cp reels/poster.png "reels/reel-${TS}.png"
 
       - name: Render video
         env:
           MUSIC: ${{ inputs.music }}
         run: |
           if [ "$MUSIC" = "deep_haze" ]; then M=music_deep_haze.mp3; else M=music_deliberate.mp3; fi
-          python make_video.py reels/poster.png "reels/reel-$(date +%Y%m%d-%H%M%S).mp4" "$M" 20
+          python make_video.py reels/poster.png "reels/reel-${TS}.mp4" "$M" 20
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -79,6 +83,33 @@ jobs:
         run: |
           git config user.name "reel-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add reels/*.mp4 reels/script.txt reels/topic.txt topics_used.json
+          git add reels/ topics_used.json
           git diff --cached --quiet || git commit -m "reel $(date -u +%FT%TZ)"
           git push
+
+      - name: Post to socials via Zapier
+        env:
+          ZAPIER_WEBHOOK_URL: ${{ secrets.ZAPIER_WEBHOOK_URL }}
+        run: |
+          python - <<'PY'
+          import json, glob, os, urllib.request
+          video = max(glob.glob('reels/*.mp4'), key=os.path.getmtime)
+          base = os.path.splitext(os.path.basename(video))[0]
+          img = f'reels/{base}.png'
+          cap = {}
+          if os.path.exists('reels/caption.json'):
+              cap = json.load(open('reels/caption.json'))
+          payload = {
+              'video_url': f'https://cdn.jsdelivr.net/gh/muzzamilahmedkhan/reel-factory@main/{video}',
+              'image_url': f'https://cdn.jsdelivr.net/gh/muzzamilahmedkhan/reel-factory@main/{img}',
+              'title': cap.get('title') or base,
+              'description': cap.get('description') or '',
+              'hashtags': cap.get('hashtags') or '',
+              'link_url': 'https://muzzamilahmedkhan.site',
+          }
+          print('payload:', json.dumps(payload)[:400])
+          req = urllib.request.Request(os.environ['ZAPIER_WEBHOOK_URL'],
+                                       data=json.dumps(payload).encode(),
+                                       headers={'Content-Type': 'application/json'})
+          print('webhook status:', urllib.request.urlopen(req, timeout=30).status)
+          PY
