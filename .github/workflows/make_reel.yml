@@ -18,6 +18,9 @@ on:
         type: choice
         options: [deliberate, deep_haze]
 
+permissions:
+  contents: write
+
 jobs:
   reel:
     runs-on: ubuntu-latest
